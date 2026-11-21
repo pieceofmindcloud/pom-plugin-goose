@@ -139,7 +139,9 @@ impl Supervisor {
     fn stop_child(&self) {
         *lock(&self.inner.upstream) = None;
         if let Some(running) = lock(&self.inner.running).take() {
-            end(running.child);
+            // `end` waits up to 3 s for the child: never on the caller's
+            // thread, which may be the host's `query`.
+            thread::spawn(move || end(running.child));
         }
     }
 }
@@ -274,10 +276,20 @@ fn start(inner: &Arc<Inner>, generation: u64) -> Result<(), String> {
     let bridge = bridge::start(port, secret).map_err(|e| e.to_string())?;
     let token = bridge.token.clone();
     let bridge_port = bridge.port;
-    *lock(&inner.running) = Some(Running {
-        child,
-        _bridge: bridge,
-    });
+    {
+        // A newer generation may have started while this one spawned: then
+        // this child is not the one to keep.
+        let mut running = lock(&inner.running);
+        if !current(inner, generation) {
+            drop(running);
+            end(child);
+            return Ok(());
+        }
+        *running = Some(Running {
+            child,
+            _bridge: bridge,
+        });
+    }
 
     let deadline = Instant::now() + Duration::from_secs(60);
     while !inner.launcher.healthy(port) {
@@ -337,13 +349,18 @@ fn end(mut child: Child) {
     #[cfg(unix)]
     unsafe {
         libc::killpg(child.id() as i32, libc::SIGTERM);
+        let mut reaped = false;
         for _ in 0..30 {
             if matches!(child.try_wait(), Ok(Some(_))) {
+                reaped = true;
                 break;
             }
             thread::sleep(Duration::from_millis(100));
         }
-        libc::killpg(child.id() as i32, libc::SIGKILL);
+        // Once reaped, the group id may already belong to someone else.
+        if !reaped {
+            libc::killpg(child.id() as i32, libc::SIGKILL);
+        }
     }
     #[cfg(windows)]
     {
@@ -539,6 +556,21 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert_ne!(sup.upstream()["port"], first);
+        sup.stop();
+    }
+
+    #[test]
+    fn restart_never_blocks_on_a_goose_that_ignores_sigterm() {
+        let (sup, _, dir) = fake("stubborn", "trap '' TERM\nsleep 30");
+        sup.configure(context("k1", &dir));
+        wait_for(&sup, "ready");
+        let begun = Instant::now();
+        sup.configure(context("k2", &dir));
+        assert!(
+            begun.elapsed() < Duration::from_millis(500),
+            "configure blocked for {:?}",
+            begun.elapsed()
+        );
         sup.stop();
     }
 }
