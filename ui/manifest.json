@@ -1,0 +1,68 @@
+{
+  "schema": "pom-plugin-ui/v1",
+  "plugin_code": "goose",
+  "lifecycle": "on_demand",
+  "icon_image": "ui/icon.png",
+  "description": {
+    "en": "Goose, the open source agent, in the POM Chat: runs goose serve wired to this node's models.",
+    "pt-BR": "Goose, o agente open source, no Chat do POM: roda o goose serve ligado aos modelos deste nó."
+  },
+  "screenshots": [
+    "docs/screenshots/main.png"
+  ],
+  "documentation": {
+    "guides": [
+      {
+        "id": "getting-started",
+        "title": {
+          "en": "Getting started",
+          "pt-BR": "Primeiros passos"
+        },
+        "asset": "docs/getting-started.md"
+      }
+    ],
+    "reference": []
+  },
+  "menu": [],
+  "routes": [
+    {
+      "path": "/status",
+      "screen": "status",
+      "full_bleed": false
+    }
+  ],
+  "screens": {
+    "status": {
+      "module": "ui/screens.js",
+      "export": "status",
+      "styles": [
+        "ui/plugin.css"
+      ]
+    }
+  },
+  "i18n": {
+    "en": "i18n/en.json",
+    "pt-BR": "i18n/pt-BR.json"
+  },
+  "development": {
+    "rebuild": [
+      {
+        "run": [
+          "scripts/dev-ui.sh"
+        ],
+        "os": [
+          "linux",
+          "macos"
+        ]
+      }
+    ]
+  },
+  "assets": [
+    "ui/screens.js",
+    "ui/plugin.css",
+    "ui/icon.png",
+    "i18n/en.json",
+    "i18n/pt-BR.json",
+    "docs/getting-started.md"
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "status.title": "Goose",
+  "status.subtitle": "The Goose agent this machine serves to the POM Chat.",
+  "status.loading": "Asking the plugin...",
+  "status.state": "State",
+  "status.installing": "Installing",
+  "status.starting": "Starting",
+  "status.ready": "Ready",
+  "status.waiting": "Waiting for the POM",
+  "status.error": "Error",
+  "status.retry": "Try again",
+  "status.workspace": "Workspace",
+  "status.none": "none",
+  "status.howto": "Open the Chat and pick Goose next to the model to talk to it. Close it in Settings > Background services to free its memory."
+}
