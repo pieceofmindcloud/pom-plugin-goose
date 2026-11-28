@@ -247,6 +247,9 @@ fn start(inner: &Arc<Inner>, generation: u64) -> Result<(), String> {
         .args(["serve", "--host", "127.0.0.1", "--port", &port.to_string()])
         .current_dir(&workspace)
         .env_clear()
+        // TMPDIR survives the clear: under the POM sandbox `/tmp` is out of
+        // reach and the host points TMPDIR at the plugin's own folder.
+        .envs(std::env::var_os("TMPDIR").map(|dir| ("TMPDIR", dir)))
         .envs(provider::child_env(
             &root,
             &gateway.api_key,
