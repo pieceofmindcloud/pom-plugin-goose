@@ -495,6 +495,8 @@ mod tests {
         }
     }
 
+    // The fake Goose is a shell script, which Windows cannot run.
+    #[cfg(unix)]
     #[test]
     fn services_report_installing_then_ready() {
         let (sup, _, dir) = fake("ready", "sleep 30");
@@ -525,6 +527,8 @@ mod tests {
         sup.stop();
     }
 
+    // The fake Goose is a shell script, which Windows cannot run.
+    #[cfg(unix)]
     #[test]
     fn supervisor_restarts_after_child_exit() {
         let (sup, starts, dir) = fake("exit", "exit 1");
@@ -541,6 +545,8 @@ mod tests {
         sup.stop();
     }
 
+    // The fake Goose is a shell script, which Windows cannot run.
+    #[cfg(unix)]
     #[test]
     fn reconfigure_rewrites_provider_and_restarts() {
         let (sup, starts, dir) = fake("reconf", "sleep 30");
@@ -562,6 +568,8 @@ mod tests {
         sup.stop();
     }
 
+    // The fake Goose is a shell script, which Windows cannot run.
+    #[cfg(unix)]
     #[test]
     fn restart_never_blocks_on_a_goose_that_ignores_sigterm() {
         let (sup, _, dir) = fake("stubborn", "trap '' TERM\nsleep 30");

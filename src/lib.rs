@@ -192,6 +192,17 @@ fn encode_base64(bytes: &[u8]) -> String {
     output
 }
 
+/// A Unix-style absolute path made absolute on this platform too: Windows
+/// needs a drive before the root.
+#[cfg(test)]
+pub(crate) fn test_abs(path: &str) -> String {
+    if cfg!(windows) {
+        format!("C:{path}")
+    } else {
+        path.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,7 +271,7 @@ mod tests {
             .query(&json!({
                 "operation": "host.configure",
                 "gateway": {"openai_base_url": "http://127.0.0.1:8080/v1", "api_key": "sk-secret"},
-                "workspace_root": "/data/workspace"
+                "workspace_root": test_abs("/data/workspace")
             }))
             .unwrap();
         for op in ["rpc.status", "host.services", "ui.upstream"] {
@@ -268,7 +279,7 @@ mod tests {
             assert!(!reply.to_string().contains("sk-secret"), "{op}: {reply}");
         }
         let status = plugin.query(&json!({"operation": "rpc.status"})).unwrap();
-        assert_eq!(status["workspace_root"], "/data/workspace");
+        assert_eq!(status["workspace_root"], test_abs("/data/workspace"));
     }
 
     #[test]
