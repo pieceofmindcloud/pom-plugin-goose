@@ -22,9 +22,19 @@ pub struct HostApi {
     pub token: String,
 }
 
+/// The node's own MCP server (`/mcp`) and the key the node minted for this
+/// plugin alone: the plugins' tools, for Goose to call.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Mcp {
+    pub url: String,
+    /// Never logged, never written to a file: it reaches Goose only in its environment.
+    pub api_key: String,
+}
+
 #[derive(Clone, Default)]
 pub struct Context {
     pub gateway: Option<Gateway>,
+    pub mcp: Option<Mcp>,
     pub workspace_root: Option<PathBuf>,
     pub host_api: Option<HostApi>,
     /// `{"features": {<key>: bool}, "storage_directory": <abs path>|null}`.
@@ -39,6 +49,7 @@ impl std::fmt::Debug for Context {
                 "gateway",
                 &self.gateway.as_ref().map(|g| &g.openai_base_url),
             )
+            .field("mcp", &self.mcp.as_ref().map(|m| &m.url))
             .field("workspace_root", &self.workspace_root)
             .field("host_api", &self.host_api.as_ref().map(|h| &h.base_url))
             .field("preferences", &self.preferences)
@@ -60,6 +71,17 @@ impl Context {
         ) {
             (Some(url), Some(key)) if !url.is_empty() && !key.is_empty() => Some(Gateway {
                 openai_base_url: url.trim_end_matches('/').to_owned(),
+                api_key: key.to_owned(),
+            }),
+            _ => None,
+        };
+        // Only a loopback MCP server: the key must never leave the machine.
+        let mcp = match (
+            request["mcp"]["url"].as_str(),
+            request["mcp"]["api_key"].as_str(),
+        ) {
+            (Some(url), Some(key)) if is_loopback(url) && !key.is_empty() => Some(Mcp {
+                url: url.to_owned(),
                 api_key: key.to_owned(),
             }),
             _ => None,
@@ -89,6 +111,7 @@ impl Context {
             .unwrap_or_else(|| json!({"features": {}, "storage_directory": null}));
         Ok(Self {
             gateway,
+            mcp,
             workspace_root,
             host_api,
             preferences,
@@ -106,6 +129,7 @@ impl Context {
     pub fn public_json(&self) -> Value {
         json!({
             "gateway": self.gateway.is_some(),
+            "mcp": self.mcp.is_some(),
             "host_api": self.host_api.is_some(),
             "workspace_root": self.workspace_root,
             "preferences": self.preferences,
@@ -148,6 +172,23 @@ mod tests {
         }))
         .unwrap();
         assert!(remote.host_api.is_none());
+        let remote_mcp = Context::from_configure(&json!({
+            "mcp": {"url": "http://10.0.0.2:8080/mcp", "api_key": "k"}
+        }))
+        .unwrap();
+        assert!(remote_mcp.mcp.is_none());
+    }
+
+    #[test]
+    fn reads_the_node_mcp_server() {
+        let context = Context::from_configure(&json!({
+            "mcp": {"url": "http://127.0.0.1:8080/mcp", "api_key": "mcp-secret"}
+        }))
+        .unwrap();
+        let mcp = context.mcp.as_ref().unwrap();
+        assert_eq!(mcp.url, "http://127.0.0.1:8080/mcp");
+        assert!(!format!("{context:?}").contains("mcp-secret"));
+        assert!(!context.public_json().to_string().contains("mcp-secret"));
     }
 
     #[test]

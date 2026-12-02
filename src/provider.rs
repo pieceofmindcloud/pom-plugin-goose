@@ -11,6 +11,10 @@ use std::path::{Path, PathBuf};
 
 pub const PROVIDER_NAME: &str = "pom";
 pub const KEY_ENV: &str = "POM_API_KEY";
+/// The key of the node's `/mcp`, read by Goose into the extension's header.
+pub const MCP_KEY_ENV: &str = "POM_MCP_KEY";
+/// The extension that gives Goose the node's plugin tools.
+pub const MCP_EXTENSION: &str = "pom";
 
 /// One model of the node's `/v1/models`, with the context Goose compacts for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +66,32 @@ pub fn provider_path(root: &Path) -> PathBuf {
         .join(format!("{PROVIDER_NAME}.json"))
 }
 
+/// Goose's extra config file holding the `pom` extension, merged over its
+/// own `config.yaml` (`GOOSE_ADDITIONAL_CONFIG_FILES`), so the operator's
+/// settings and extensions stay as Goose wrote them.
+pub fn extensions_path(root: &Path) -> PathBuf {
+    root.join("config/pom-extensions.yaml")
+}
+
+/// The extensions file (JSON is YAML): the node's `/mcp` over streamable
+/// HTTP. It names the key's variable, never the key.
+pub fn extensions_json(mcp_url: &str) -> Value {
+    json!({
+        "extensions": {
+            MCP_EXTENSION: {
+                "enabled": true,
+                "type": "streamable_http",
+                "name": MCP_EXTENSION,
+                "description": "The tools of this POM node's plugins: list them with pom.plugins, open one with pom.open_plugin",
+                "uri": mcp_url,
+                "env_keys": [MCP_KEY_ENV],
+                "headers": { "Authorization": format!("Bearer ${{{MCP_KEY_ENV}}}") },
+                "timeout": 300,
+            }
+        }
+    })
+}
+
 /// Environment of the Goose child: its private root, the provider and
 /// default model, the key and the server secret.
 pub fn child_env(
@@ -69,6 +99,7 @@ pub fn child_env(
     api_key: &str,
     model: Option<&str>,
     secret: &str,
+    mcp_key: Option<&str>,
 ) -> Vec<(String, String)> {
     let mut env = vec![
         ("GOOSE_PATH_ROOT".into(), root.display().to_string()),
@@ -79,6 +110,13 @@ pub fn child_env(
     ];
     if let Some(model) = model {
         env.push(("GOOSE_MODEL".into(), model.into()));
+    }
+    if let Some(key) = mcp_key {
+        env.push((MCP_KEY_ENV.into(), key.into()));
+        env.push((
+            "GOOSE_ADDITIONAL_CONFIG_FILES".into(),
+            extensions_path(root).display().to_string(),
+        ));
     }
     env
 }
@@ -112,7 +150,13 @@ mod tests {
 
     #[test]
     fn child_env_carries_the_key_only_in_the_environment() {
-        let env = child_env(Path::new("/h"), "pom-secret-key", Some("qwen3"), "s3cret");
+        let env = child_env(
+            Path::new("/h"),
+            "pom-secret-key",
+            Some("qwen3"),
+            "s3cret",
+            None,
+        );
         let get = |k: &str| env.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
         assert_eq!(get(KEY_ENV), Some("pom-secret-key"));
         assert_eq!(get("GOOSE_PROVIDER"), Some("pom"));
@@ -123,5 +167,25 @@ mod tests {
             provider_path(Path::new("/h")),
             PathBuf::from("/h/config/custom_providers/pom.json")
         );
+    }
+
+    #[test]
+    fn the_mcp_extension_names_the_key_variable_not_the_key() {
+        let file = extensions_json("http://127.0.0.1:8080/mcp");
+        let pom = &file["extensions"][MCP_EXTENSION];
+        assert_eq!(pom["type"], "streamable_http");
+        assert_eq!(pom["uri"], "http://127.0.0.1:8080/mcp");
+        assert_eq!(pom["env_keys"][0], MCP_KEY_ENV);
+        assert_eq!(pom["headers"]["Authorization"], "Bearer ${POM_MCP_KEY}");
+        let env = child_env(Path::new("/h"), "k", None, "s", Some("mcp-secret"));
+        assert!(env.contains(&(MCP_KEY_ENV.into(), "mcp-secret".into())));
+        assert!(env
+            .iter()
+            .any(|(name, value)| name == "GOOSE_ADDITIONAL_CONFIG_FILES"
+                && value.ends_with("pom-extensions.yaml")));
+        let without = child_env(Path::new("/h"), "k", None, "s", None);
+        assert!(!without
+            .iter()
+            .any(|(name, _)| name == MCP_KEY_ENV || name == "GOOSE_ADDITIONAL_CONFIG_FILES"));
     }
 }

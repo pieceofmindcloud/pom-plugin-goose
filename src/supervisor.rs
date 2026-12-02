@@ -113,7 +113,9 @@ impl Supervisor {
         {
             let mut current = lock(&self.inner.context);
             let same = current.as_ref().is_some_and(|old| {
-                old.gateway == context.gateway && old.workspace_root == context.workspace_root
+                old.gateway == context.gateway
+                    && old.mcp == context.mcp
+                    && old.workspace_root == context.workspace_root
             });
             *current = Some(context);
             if same && self.status().state != "error" {
@@ -234,6 +236,18 @@ fn start(inner: &Arc<Inner>, generation: u64) -> Result<(), String> {
         serde_json::to_string_pretty(&provider::provider_json(&gateway.openai_base_url, &models))
             .map_err(|e| e.to_string())?;
     fs::write(&file, text).map_err(|e| e.to_string())?;
+    // The node's plugin tools, when the node handed this plugin an MCP key.
+    let extensions = provider::extensions_path(&root);
+    match &context.mcp {
+        Some(mcp) => {
+            let text = serde_json::to_string_pretty(&provider::extensions_json(&mcp.url))
+                .map_err(|e| e.to_string())?;
+            fs::write(&extensions, text).map_err(|e| e.to_string())?;
+        }
+        None => {
+            let _ = fs::remove_file(&extensions);
+        }
+    }
 
     let port = free_port()?;
     let secret = format!("pom-{}", bridge::random_token().map_err(|e| e.to_string())?);
@@ -255,6 +269,7 @@ fn start(inner: &Arc<Inner>, generation: u64) -> Result<(), String> {
             &gateway.api_key,
             models.first().map(|model| model.id.as_str()),
             &secret,
+            context.mcp.as_ref().map(|mcp| mcp.api_key.as_str()),
         ))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
