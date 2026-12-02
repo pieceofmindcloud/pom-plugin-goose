@@ -274,8 +274,13 @@ fn start(inner: &Arc<Inner>, generation: u64) -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(log_file(&root));
+    // HOME too: under the POM sandbox the host points it at the plugin's
+    // own folder, and without it git, npm and cargo in Goose's shell have no
+    // config nor cache.
     for name in [
         "PATH",
+        "HOME",
+        "USERPROFILE",
         "LANG",
         "LC_ALL",
         "SYSTEMROOT",
